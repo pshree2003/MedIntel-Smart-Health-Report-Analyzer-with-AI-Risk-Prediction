@@ -608,7 +608,7 @@ const LandingPage = () => {
       {/* ── RIGHT PANE — Auth panel ── */}
       <div className="landing-right">
         {/* Background blob */}
-        <div style={{ position: 'absolute', width: '600px', height: '600px', background: 'radial-gradient(circle, rgba(0,210,255,0.1) 0%, rgba(0,0,0,0) 70%)', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', filter: 'blur(50px)', zIndex: 0 }} />
+        <div className="landing-background-blob" style={{ position: 'absolute', width: '600px', height: '600px', background: 'radial-gradient(circle, rgba(0,210,255,0.1) 0%, rgba(0,0,0,0) 70%)', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', filter: 'blur(50px)', zIndex: 0 }} />
 
         <div className="glass-panel animate-fade-in" style={{ width: '100%', maxWidth: '480px', padding: '2.5rem', zIndex: 1, boxShadow: '0 20px 50px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.1)' }}>
           {currentUser ? (

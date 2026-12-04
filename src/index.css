@@ -23,7 +23,6 @@ body.dark-theme {
   --primary: #00d2ff;
   --primary-glow: rgba(0, 210, 255, 0.4);
   --secondary: #3a7bd5;
-
   --bg-color: #0b0f19;
   --surface-color: rgba(20, 25, 41, 0.6);
   --surface-border: rgba(255, 255, 255, 0.08);
@@ -60,6 +59,10 @@ body.light-theme {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+}
+
+html {
+  overflow-x: hidden;
 }
 
 body {
@@ -305,6 +308,463 @@ strong {
   white-space: nowrap;
 }
 
+.dashboard-nav-brand {
+  display: contents;
+}
+
+.dashboard-navigation-content {
+  display: contents;
+}
+
+.mobile-nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.dashboard-nav-brand-left {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+@keyframes mobileNavSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ====================================================
+   DETECTED MEDICAL VALUES - MODERN REDESIGNED STYLES
+   ==================================================== */
+.medical-values-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+}
+
+.medical-values-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.medical-filter-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-full);
+  padding: 0.25rem;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.medical-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: var(--radius-full);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.medical-filter-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.medical-filter-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(0, 210, 255, 0.3);
+}
+
+.medical-filter-btn.active-abnormal {
+  background: var(--danger);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(231, 76, 60, 0.35);
+}
+
+.medical-filter-btn.active-normal {
+  background: var(--success);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(46, 204, 113, 0.3);
+}
+
+.medical-value-card {
+  padding: 1.15rem 1.25rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  transition: all 0.25s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  position: relative;
+  overflow: hidden;
+}
+
+.medical-value-card:hover {
+  border-color: rgba(0, 210, 255, 0.3);
+  background: rgba(255, 255, 255, 0.035);
+  transform: translateY(-1px);
+}
+
+.medical-value-card.is-abnormal {
+  border-left: 4px solid var(--danger);
+  background: linear-gradient(90deg, rgba(231, 76, 60, 0.04) 0%, rgba(255, 255, 255, 0.015) 100%);
+}
+
+.medical-value-card.is-normal {
+  border-left: 4px solid var(--success);
+}
+
+.medical-value-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem;
+  width: 100%;
+}
+
+.medical-value-info {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.medical-value-icon-box {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: rgba(0, 210, 255, 0.08);
+  border: 1px solid rgba(0, 210, 255, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.medical-value-card.is-abnormal .medical-value-icon-box {
+  background: rgba(231, 76, 60, 0.1);
+  border-color: rgba(231, 76, 60, 0.25);
+  color: var(--danger);
+}
+
+.medical-value-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.medical-value-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.medical-value-ref {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 0.2rem;
+}
+
+.medical-value-badge-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.medical-value-num-group {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.medical-value-num {
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  color: var(--text-primary);
+}
+
+.medical-value-unit {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* Range Meter Visual Gauge */
+.medical-range-bar-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+  padding-top: 0.2rem;
+  margin-top: 0.2rem;
+  border-top: 1px dashed rgba(255, 255, 255, 0.06);
+}
+
+.medical-range-bar-track {
+  position: relative;
+  height: 6px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 9999px;
+  display: flex;
+  overflow: visible;
+}
+
+.medical-range-zone-low {
+  width: 30%;
+  height: 100%;
+  background: rgba(243, 156, 18, 0.25);
+  border-radius: 9999px 0 0 9999px;
+}
+
+.medical-range-zone-normal {
+  width: 40%;
+  height: 100%;
+  background: rgba(46, 204, 113, 0.45);
+}
+
+.medical-range-zone-high {
+  width: 30%;
+  height: 100%;
+  background: rgba(231, 76, 60, 0.3);
+  border-radius: 0 9999px 9999px 0;
+}
+
+.medical-range-bar-pin {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #ffffff;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.6);
+  border: 3px solid var(--primary);
+  z-index: 2;
+  transition: left 0.3s ease;
+}
+
+.medical-range-bar-pin.is-high {
+  border-color: var(--danger);
+  box-shadow: 0 0 12px rgba(231, 76, 60, 0.8);
+}
+
+.medical-range-bar-pin.is-low {
+  border-color: var(--warning);
+  box-shadow: 0 0 12px rgba(243, 156, 18, 0.8);
+}
+
+.medical-range-bar-pin.is-normal {
+  border-color: var(--success);
+  box-shadow: 0 0 12px rgba(46, 204, 113, 0.8);
+}
+
+.medical-range-bar-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+/* ====================================================
+   CONSULT PAGE - RESPONSIVE MOBILE STYLES
+   ==================================================== */
+.consult-tabs-container {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  background: var(--surface-color);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-md);
+  padding: 0.35rem;
+  width: fit-content;
+}
+
+.consult-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1.4rem;
+  border-radius: var(--radius-sm);
+  border: none;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.9rem;
+  transition: all 0.2s ease;
+}
+
+.consult-search-box {
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 1.75rem;
+  max-width: 650px;
+  width: 100%;
+}
+
+.consult-search-input-wrap {
+  position: relative;
+  flex: 1;
+}
+
+.consult-search-actions {
+  display: flex;
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+.mobile-drawer-handle {
+  display: none;
+}
+
+@keyframes mobileDrawerSlideUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* ====================================================
+   HEALTH PROGRESS TRACKER - STYLES & ALIGNMENT
+   ==================================================== */
+#health-tracker {
+  scroll-margin-top: 85px;
+  transition: box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+#health-tracker.tracker-focused {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 25px rgba(0, 210, 255, 0.25) !important;
+}
+
+.tracker-chart-container {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  height: 125px;
+  border-bottom: 1px solid var(--surface-border);
+  padding-bottom: 0.65rem;
+  padding-top: 1.5rem;
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.tracker-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 0.45rem;
+  cursor: pointer;
+  height: 100%;
+  justify-content: flex-end;
+}
+
+.tracker-bar-score {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  padding: 0.1rem 0.35rem;
+  border-radius: 6px;
+  transition: all 0.2s;
+}
+
+.tracker-bar-pillar {
+  width: 100%;
+  max-width: 44px;
+  min-width: 24px;
+  border-radius: 6px 6px 0 0;
+  transition: all 0.25s ease;
+}
+
+.tracker-bar-col:hover .tracker-bar-pillar {
+  filter: brightness(1.25);
+  transform: scaleY(1.04);
+  transform-origin: bottom;
+}
+
+.tracker-bar-col.is-active .tracker-bar-pillar {
+  border: 2px solid var(--primary);
+  box-shadow: 0 0 16px rgba(0, 210, 255, 0.45);
+}
+
+.tracker-bar-date {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.tracker-stats-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+@media (max-width: 640px) {
+  .tracker-stats-summary {
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+  }
+}
+
+.medical-value-row {
+  gap: 1rem;
+}
+
+.medical-value-main,
+.medical-value-result {
+  min-width: 0;
+}
+
 .landing-top-bar {
   flex-wrap: nowrap;
   gap: 1rem;
@@ -396,6 +856,7 @@ strong {
   align-items: center;
   justify-content: center;
   padding: 2rem;
+  overflow: hidden;
 }
 
 .language-selector {
@@ -445,27 +906,182 @@ strong {
 
 @media (max-width: 1024px) {
   .top-navbar {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    padding: 1rem 1.5rem;
-    gap: 1rem;
-    justify-content: center;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    padding: 0.75rem 1rem !important;
+    gap: 0 !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
   }
   
-  .nav-links, .nav-actions {
-    width: 100%;
-    justify-content: center;
-    flex-wrap: wrap;
-    white-space: normal;
-    gap: 0.5rem;
+  .dashboard-nav-brand {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    text-align: left !important;
+    margin: 0 !important;
   }
 
-  .nav-actions {
+  .dashboard-nav-brand-left {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.75rem !important;
+    text-align: left !important;
+    cursor: pointer !important;
+    margin: 0 !important;
+  }
+
+  .mobile-nav-toggle {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 42px !important;
+    height: 42px !important;
+    padding: 0 !important;
+    border-radius: var(--radius-sm) !important;
+    border: 1px solid var(--surface-border) !important;
+    background: rgba(255, 255, 255, 0.05) !important;
+    color: var(--text-primary) !important;
+    cursor: pointer !important;
+    flex-shrink: 0 !important;
+  }
+
+  .dashboard-navigation-content {
+    display: none !important;
+    width: 100% !important;
+  }
+
+  .dashboard-navigation-content.is-open {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.65rem !important;
+    margin-top: 0.75rem !important;
+    padding: 0.9rem !important;
+    background: var(--surface-color) !important;
+    border: 1px solid var(--surface-border) !important;
+    border-radius: var(--radius-md) !important;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45) !important;
+    animation: mobileNavSlideDown 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  }
+
+  .dashboard-navigation-content .nav-links {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    gap: 0.4rem !important;
+  }
+
+  /* Order on mobile view: Overview, Health Tracker, Comparison, Analyse Another Report, Specialists, Web translator */
+  .dashboard-navigation-content .nav-links .nav-item-overview { order: 1 !important; }
+  .dashboard-navigation-content .nav-links .nav-item-tracker { order: 2 !important; }
+  .dashboard-navigation-content .nav-links .nav-item-comparison { order: 3 !important; }
+  .dashboard-navigation-content .nav-links .nav-item-analyze { order: 4 !important; }
+  .dashboard-navigation-content .nav-links .nav-item-specialists { order: 5 !important; }
+  .dashboard-navigation-content .nav-links .nav-item-language { order: 6 !important; }
+
+  .dashboard-navigation-content .nav-links .nav-btn {
+    width: 100% !important;
+    justify-content: flex-start !important;
+    padding: 0.75rem 1rem !important;
+    min-height: 46px !important;
+    border-radius: var(--radius-sm) !important;
+    font-size: 0.92rem !important;
+    text-align: left !important;
+    box-sizing: border-box !important;
+  }
+
+  .dashboard-navigation-content .dashboard-nav-item-language {
+    width: 100% !important;
+    margin: 0.2rem 0 !important;
+  }
+
+  .dashboard-navigation-content .dashboard-nav-item-language .language-selector {
+    width: 100% !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    padding: 0.7rem 1rem !important;
+    min-height: 46px !important;
+    border-radius: var(--radius-sm) !important;
+  }
+
+  .dashboard-navigation-content .dashboard-nav-item-language .language-selector select {
+    flex: 1 !important;
+    max-width: 100% !important;
+    font-size: 0.9rem !important;
+    text-align: right !important;
+  }
+
+  .dashboard-navigation-content .nav-actions {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    padding-top: 0.65rem !important;
+    border-top: 1px solid var(--surface-border) !important;
+    margin-top: 0.25rem !important;
+    gap: 0.65rem !important;
+    flex-wrap: wrap !important;
+  }
+
+  .dashboard-navigation-content .dashboard-user-menu {
+    flex: 1 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 0.5rem !important;
+  }
+
+  .dashboard-navigation-content .dashboard-profile-pill {
+    max-width: 200px !important;
+  }
+
+  .dashboard-nav-dropdown {
+    width: 100%;
+  }
+
+  .dashboard-nav-dropdown-trigger {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .dashboard-nav-dropdown-menu {
+    position: static;
+    width: 100%;
+    box-sizing: border-box;
     margin-top: 0.5rem;
   }
 
+  .medical-value-row {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+
+  .medical-value-main {
+    width: 100%;
+  }
+
+  .medical-value-result {
+    width: 100%;
+    text-align: left !important;
+    padding-left: 0 !important;
+    margin-top: 0.5rem !important;
+  }
+
+  .medical-value-result > div {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 0.5rem !important;
+  }
+
   .main-content {
-    padding: 1.5rem;
+    padding: 1.25rem;
   }
 
   .patient-info-banner {
@@ -514,8 +1130,160 @@ strong {
 }
 
 @media (max-width: 768px) {
+  .main-content {
+    padding: 0.85rem !important;
+  }
+
   .glass-panel {
-    padding: 1.25rem !important;
+    padding: 1.15rem !important;
+  }
+
+  .consult-tabs-container {
+    width: 100% !important;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    box-sizing: border-box !important;
+    padding: 0.25rem !important;
+  }
+
+  .consult-tab-btn {
+    padding: 0.65rem 0.5rem !important;
+    font-size: 0.82rem !important;
+    justify-content: center !important;
+    min-height: 44px !important;
+  }
+
+  .consult-search-box {
+    flex-direction: column !important;
+    gap: 0.65rem !important;
+    max-width: 100% !important;
+  }
+
+  .consult-search-actions {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 0.5rem !important;
+    width: 100% !important;
+  }
+
+  .consult-search-actions button {
+    height: 46px !important;
+    font-size: 0.84rem !important;
+    padding: 0 0.5rem !important;
+    justify-content: center !important;
+    width: 100% !important;
+    white-space: normal !important;
+  }
+
+  .doctors-grid {
+    grid-template-columns: 1fr !important;
+    gap: 1rem !important;
+  }
+
+  .medical-value-card {
+    padding: 0.95rem 1rem !important;
+  }
+
+  .medical-value-card-top {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 0.65rem !important;
+  }
+
+  .medical-value-badge-row {
+    align-items: flex-start !important;
+    flex-direction: row !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+  }
+
+  /* My Consult History - Mobile View Redesign */
+  .consult-overlay {
+    padding: 0 !important;
+    align-items: flex-end !important;
+  }
+
+  .consult-history-sheet {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 94vh !important;
+    max-height: 94vh !important;
+    border-radius: 24px 24px 0 0 !important;
+    border-bottom: none !important;
+    margin: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    animation: mobileDrawerSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    box-shadow: 0 -15px 40px rgba(0, 0, 0, 0.6) !important;
+  }
+
+  .mobile-drawer-handle {
+    display: block !important;
+    width: 44px;
+    height: 5px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.3);
+    margin: 0.65rem auto 0.25rem auto;
+    flex-shrink: 0;
+  }
+
+  .consult-history-header {
+    padding: 0.85rem 1.15rem !important;
+  }
+
+  .consult-stats-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 0.5rem !important;
+    padding: 0.75rem 1rem !important;
+  }
+
+  .consult-filter-pills {
+    display: flex !important;
+    gap: 0.45rem !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    flex-wrap: nowrap !important;
+    padding-bottom: 0.25rem !important;
+  }
+
+  .consult-filter-pills button {
+    flex-shrink: 0 !important;
+    padding: 0.45rem 0.85rem !important;
+    font-size: 0.78rem !important;
+    min-height: 38px !important;
+  }
+
+  .consult-history-list {
+    padding: 0.85rem 1rem !important;
+    gap: 0.85rem !important;
+  }
+
+  .consult-history-card {
+    padding: 1rem !important;
+    border-radius: 16px !important;
+    background: rgba(255, 255, 255, 0.025) !important;
+    border: 1px solid var(--surface-border) !important;
+  }
+
+  .consult-history-info-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 0.65rem !important;
+    padding: 0.75rem !important;
+  }
+
+  .consult-history-actions {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    gap: 0.5rem !important;
+  }
+
+  .consult-history-actions button,
+  .consult-history-actions a {
+    width: 100% !important;
+    min-height: 44px !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
   }
 
   .nav-btn {
@@ -553,6 +1321,11 @@ strong {
   .landing-nav-actions .language-selector select {
     max-width: 4.8rem;
     font-size: 0.72rem;
+  }
+
+  .landing-background-blob {
+    width: 100vw !important;
+    height: 100vw !important;
   }
 
   .chat-widget {
@@ -1003,6 +1776,121 @@ strong {
 .dashboard-theme-button:hover {
   background: var(--primary-glow) !important;
   transform: translateY(-1px);
+}
+
+.dashboard-nav-dropdown {
+  position: relative;
+}
+
+.dashboard-nav-dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-full);
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.dashboard-nav-dropdown-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.dashboard-nav-dropdown[open] .dashboard-nav-dropdown-trigger,
+.dashboard-nav-dropdown-trigger:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-glow);
+}
+
+.dashboard-nav-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 150;
+  min-width: 210px;
+  padding: 0.45rem;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-color);
+  box-shadow: var(--shadow-depth);
+}
+
+.dashboard-nav-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.7rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  background: transparent;
+  font: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dashboard-nav-dropdown-item:hover,
+.dashboard-nav-dropdown-item:focus-visible {
+  color: var(--primary);
+  background: var(--primary-glow);
+  outline: none;
+}
+
+.dashboard-nav-dropdown-language {
+  padding: 0.25rem 0.35rem;
+  border-top: 1px solid var(--surface-border);
+  border-bottom: 1px solid var(--surface-border);
+  margin: 0.25rem 0;
+}
+
+.dashboard-nav-dropdown-language .language-selector {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+  padding: 0.45rem;
+}
+
+.download-action-button,
+.analyze-action-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 42px;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.download-action-button {
+  border: 1px solid var(--surface-border);
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.analyze-action-button {
+  border: 1px solid transparent;
+  color: #fff;
+  background: var(--primary);
+}
+
+.download-action-button:hover,
+.analyze-action-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(0, 210, 255, 0.18);
 }
 
 /* Consult overlays */

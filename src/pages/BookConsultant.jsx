@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, User, MapPin, Star, Calendar, Phone, HeartPulse, Activity as ActivityIcon, LayoutDashboard, TrendingUp, X, BadgeCheck, Video, Wifi, Clock, Award, Building2, Stethoscope, FileText, LocateFixed } from 'lucide-react';
+import { ArrowLeft, User, MapPin, Star, Calendar, Phone, HeartPulse, Activity as ActivityIcon, LayoutDashboard, TrendingUp, X, BadgeCheck, Video, Wifi, Clock, Award, Building2, Stethoscope, FileText, LocateFixed, Search, CheckCircle2, CreditCard, Sparkles, ExternalLink, Menu } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import html2pdf from 'html2pdf.js';
 import { requestGemini } from '../utils/geminiApi';
@@ -7,7 +7,8 @@ import LanguageSelector from '../components/LanguageSelector';
 
 const BookConsultant = () => {
   const navigate = useNavigate();
-  const consultationFee = '₹499';
+  const consultationFee = '₹199';
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [city, setCity] = useState('');
   const [locationLabel, setLocationLabel] = useState('');
   const [isLocating, setIsLocating] = useState(false);
@@ -43,6 +44,32 @@ const BookConsultant = () => {
   const [activeTab, setActiveTab] = useState('nearby');           // 'nearby' | 'online'
   const [onlineDoctors, setOnlineDoctors] = useState([]);
   const [viewingDoctorProfile, setViewingDoctorProfile] = useState(null);
+  const patientInitial = (currentUser?.name || 'P').slice(0, 1).toUpperCase();
+  const [historyFilter, setHistoryFilter] = useState('all'); // 'all' | 'online' | 'nearby' | 'prescription'
+  const [historySearch, setHistorySearch] = useState('');
+
+  const filteredConsultHistory = useMemo(() => {
+    return consultHistory.filter((entry) => {
+      const q = historySearch.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        entry.doctorName?.toLowerCase().includes(q) ||
+        entry.specialization?.toLowerCase().includes(q) ||
+        entry.hospital?.toLowerCase().includes(q) ||
+        entry.city?.toLowerCase().includes(q);
+
+      if (!matchesSearch) return false;
+
+      if (historyFilter === 'online') return entry.consultationMode === 'Online';
+      if (historyFilter === 'nearby') return entry.consultationMode !== 'Online';
+      if (historyFilter === 'prescription') return Boolean(entry.prescription);
+      return true;
+    });
+  }, [consultHistory, historyFilter, historySearch]);
+
+  const historyOnlineCount = useMemo(() => consultHistory.filter(c => c.consultationMode === 'Online').length, [consultHistory]);
+  const historyInClinicCount = useMemo(() => consultHistory.filter(c => c.consultationMode !== 'Online').length, [consultHistory]);
+  const historyRxCount = useMemo(() => consultHistory.filter(c => Boolean(c.prescription)).length, [consultHistory]);
 
   const paymentOptions = [
     { id: 'upi', label: 'UPI', description: 'PhonePe, Google Pay, Paytm, BHIM' },
@@ -414,7 +441,7 @@ const BookConsultant = () => {
       </div>
       <div class="footer">
         <p><strong>MedIntel</strong></p>
-        <p class="muted">Consultation fee paid successfully</p>
+        <p class="muted">Advance online booking amount paid successfully</p>
       </div>
     `;
 
@@ -467,7 +494,7 @@ const BookConsultant = () => {
       </div>
       <div class="footer">
         <p><strong>MedIntel</strong></p>
-        <p class="muted">Consultation fee paid successfully</p>
+        <p class="muted">Advance online booking amount paid successfully</p>
       </div>
     `;
 
@@ -704,42 +731,63 @@ Return ONLY valid JSON (no markdown, no backticks, no extra text) as an array ma
       <nav className="top-navbar" style={{ background: 'var(--bg-color)' }}>
         
         {/* Logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', cursor: 'pointer' }} onClick={() => navigate('/')}>
-          <div style={{ position: 'relative', width: '42px', height: '42px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg, var(--primary) 0%, rgba(0, 210, 255, 0.5) 100%)', borderRadius: '12px', transform: 'rotate(10deg)', opacity: 0.2 }}></div>
-            <div style={{ position: 'absolute', inset: '2px', background: 'linear-gradient(135deg, var(--primary) 0%, #2563eb 100%)', borderRadius: '10px' }}></div>
-            <HeartPulse size={22} color="#ffffff" style={{ position: 'relative', zIndex: 1 }} />
+        <div className="dashboard-nav-brand">
+          <div className="dashboard-nav-brand-left" onClick={() => { setMobileNavOpen(false); navigate('/dashboard'); }}>
+            <div style={{ position: 'relative', width: '42px', height: '42px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg, var(--primary) 0%, rgba(0, 210, 255, 0.5) 100%)', borderRadius: '12px', transform: 'rotate(10deg)', opacity: 0.2 }}></div>
+              <div style={{ position: 'absolute', inset: '2px', background: 'linear-gradient(135deg, var(--primary) 0%, #2563eb 100%)', borderRadius: '10px' }}></div>
+              <HeartPulse size={22} color="#ffffff" style={{ position: 'relative', zIndex: 1 }} />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+              <h2 style={{ fontSize: '1.3rem', margin: 0, fontWeight: '800', letterSpacing: '0.2px', color: 'var(--text-primary)', lineHeight: 1 }}>MedIntel<span style={{ color: 'var(--primary)' }}>.AI</span></h2>
+              <span style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '1.5px', color: 'var(--text-muted)', fontWeight: '600', marginTop: '4px' }}>Patient Intelligence</span>
+            </div>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-            <h2 style={{ fontSize: '1.3rem', margin: 0, fontWeight: '800', letterSpacing: '0.2px', color: 'var(--text-primary)', lineHeight: 1 }}>MedIntel<span style={{ color: 'var(--primary)' }}>.AI</span></h2>
-            <span style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '1.5px', color: 'var(--text-muted)', fontWeight: '600', marginTop: '4px' }}>Patient Intelligence</span>
-          </div>
-        </div>
-
-        {/* Center Links */}
-        <div className="nav-links">
-          <button className="nav-btn" onClick={() => navigate('/dashboard')} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.25rem', borderRadius: 'var(--radius-full)', background: 'transparent', color: 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '500' }}>
-            <LayoutDashboard size={18} /> Overview
-          </button>
-          <button className="nav-btn" onClick={() => navigate('/dashboard')} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.25rem', borderRadius: 'var(--radius-full)', background: 'transparent', color: 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '500' }}>
-            <TrendingUp size={18} /> Health Tracker
+          <button className="mobile-nav-toggle" onClick={() => setMobileNavOpen(isOpen => !isOpen)} aria-expanded={mobileNavOpen} aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'}>
+            {mobileNavOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
         </div>
 
-        {/* Right Actions */}
-          <div className="nav-actions">
-          <LanguageSelector />
-          <button className="nav-btn" onClick={() => setHistoryOpen(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1rem', borderRadius: 'var(--radius-full)', background: 'transparent', color: 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '500' }}>
-            <Calendar size={18} /> My Consult History
-            {consultHistory.length > 0 && <span style={{ background: 'var(--primary)', color: '#fff', borderRadius: '9999px', fontSize: '0.72rem', padding: '0.1rem 0.45rem' }}>{consultHistory.length}</span>}
-          </button>
-          <button className="nav-btn active" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.25rem', borderRadius: 'var(--radius-full)', background: 'rgba(0, 210, 255, 0.1)', color: 'var(--primary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '600' }}>
-            <User size={18} /> Find Specialists
-          </button>
-          <div style={{ width: '1px', height: '24px', background: 'var(--surface-border)' }}></div>
-          <button className="nav-btn" onClick={handleLogout} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.25rem', borderRadius: 'var(--radius-full)', background: 'rgba(231, 76, 60, 0.1)', color: 'var(--danger)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '600' }}>
-            Logout
-          </button>
+        <div className={`dashboard-navigation-content ${mobileNavOpen ? 'is-open' : ''}`}>
+          {/* Center Links: Overview, Health Tracker, My Consult History, Web translator */}
+          <div className="nav-links">
+            {/* 1. Overview */}
+            <button className="nav-btn" onClick={() => { setMobileNavOpen(false); navigate('/dashboard'); }} style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', padding: '0.55rem 1rem', borderRadius: 'var(--radius-full)', background: 'transparent', color: 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '500', fontSize: '0.88rem' }}>
+              <LayoutDashboard size={17} /> Overview
+            </button>
+
+            {/* 2. Health Tracker */}
+            <button className="nav-btn" onClick={() => { setMobileNavOpen(false); navigate('/dashboard'); setTimeout(() => { document.getElementById('health-tracker')?.scrollIntoView({ behavior: 'smooth' }); }, 150); }} style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', padding: '0.55rem 1rem', borderRadius: 'var(--radius-full)', background: 'transparent', color: 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '500', fontSize: '0.88rem' }}>
+              <TrendingUp size={17} /> Health Tracker
+            </button>
+
+            {/* 3. My Consult History */}
+            <button className="nav-btn" onClick={() => { setMobileNavOpen(false); setHistoryOpen(true); }} style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', padding: '0.55rem 1rem', borderRadius: 'var(--radius-full)', background: 'transparent', color: 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '500', fontSize: '0.88rem' }}>
+              <Calendar size={17} /> My Consult History
+              {consultHistory.length > 0 && <span style={{ background: 'var(--primary)', color: '#fff', borderRadius: '9999px', fontSize: '0.72rem', padding: '0.1rem 0.45rem' }}>{consultHistory.length}</span>}
+            </button>
+
+            {/* 4. Web translator */}
+            <div className="dashboard-nav-item-language" style={{ display: 'flex', alignItems: 'center' }}>
+              <LanguageSelector />
+            </div>
+          </div>
+
+          {/* Right Actions: 5. profile info button and hover it to logout button */}
+          <div className="nav-actions dashboard-nav-actions">
+            {currentUser && (
+              <div className="dashboard-user-menu">
+                <div className="dashboard-profile-pill" tabIndex="0" aria-label={`${currentUser.name || 'Patient'} profile`}>
+                  <div className="dashboard-avatar">{patientInitial}</div>
+                  <div className="dashboard-profile-copy">
+                    <strong>{currentUser.name || 'Patient'}</strong>
+                    <span>{currentUser.email}</span>
+                  </div>
+                </div>
+                <button className="dashboard-logout-menu" onClick={handleLogout}>Logout</button>
+              </div>
+            )}
+          </div>
         </div>
       </nav>
 
@@ -753,10 +801,12 @@ Return ONLY valid JSON (no markdown, no backticks, no extra text) as an array ma
         </header>
 
         {/* Tab Switcher */}
-        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', background: 'var(--surface-color)', border: '1px solid var(--surface-border)', borderRadius: 'var(--radius-md)', padding: '0.35rem', width: 'fit-content' }}>
+        <div className="consult-tabs-container">
           <button
+            className="consult-tab-btn"
             onClick={() => setActiveTab('nearby')}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.4rem', borderRadius: 'var(--radius-sm)', border: 'none', cursor: 'pointer', fontWeight: '700', fontSize: '0.9rem', transition: 'all 0.2s',
+            style={{
+              flex: 1,
               background: activeTab === 'nearby' ? 'var(--primary)' : 'transparent',
               color: activeTab === 'nearby' ? '#fff' : 'var(--text-secondary)'
             }}
@@ -764,8 +814,10 @@ Return ONLY valid JSON (no markdown, no backticks, no extra text) as an array ma
             <MapPin size={16} /> Find Nearby
           </button>
           <button
+            className="consult-tab-btn"
             onClick={() => setActiveTab('online')}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.4rem', borderRadius: 'var(--radius-sm)', border: 'none', cursor: 'pointer', fontWeight: '700', fontSize: '0.9rem', transition: 'all 0.2s',
+            style={{
+              flex: 1,
               background: activeTab === 'online' ? 'linear-gradient(135deg, #00d2ff 0%, #0099cc 100%)' : 'transparent',
               color: activeTab === 'online' ? '#fff' : 'var(--text-secondary)'
             }}
@@ -779,32 +831,34 @@ Return ONLY valid JSON (no markdown, no backticks, no extra text) as an array ma
 
         {/* ── TAB 1: FIND NEARBY ── */}
         {activeTab === 'nearby' && (
-        <div className="glass-panel" style={{ padding: '2rem' }}>
-            <h3 style={{ margin: '0 0 1rem 0', fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        <div className="glass-panel" style={{ padding: '1.75rem' }}>
+            <h3 style={{ margin: '0 0 0.75rem 0', fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
               <User size={20} color="var(--primary)" /> Book Consultant Nearby
             </h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', marginBottom: '2rem', lineHeight: 1.5 }}>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', marginBottom: '1.5rem', lineHeight: 1.5 }}>
               Use our AI-assisted search to find 10+ real hospital facilities and specialized consultants directly inside your city. 
               Based on your most recent health reports, we prioritize fetching specialists such as <strong>Hematologists</strong>, <strong>Cardiologists</strong>, and <strong>Internal Medicine</strong> practitioners.
             </p>
             
-            <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', maxWidth: '600px' }}>
-              <div style={{ position: 'relative', flex: 1 }}>
-                <MapPin size={20} color="var(--text-muted)" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)' }} />
+            <div className="consult-search-box">
+              <div className="consult-search-input-wrap">
+                <MapPin size={19} color="var(--text-muted)" style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input 
                   type="text" 
                   value={city} 
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="Enter your city (e.g. Mumbai, Delhi, Pune)..." 
-                  style={{ width: '100%', background: 'rgba(150,150,150,0.05)', border: '1px solid var(--surface-border)', padding: '1rem 1rem 1rem 3rem', borderRadius: 'var(--radius-md)', color: 'var(--text-primary)', outline: 'none', fontSize: '1rem' }}
+                  style={{ width: '100%', boxSizing: 'border-box', background: 'rgba(150,150,150,0.05)', border: '1px solid var(--surface-border)', padding: '0.85rem 1rem 0.85rem 2.85rem', borderRadius: 'var(--radius-md)', color: 'var(--text-primary)', outline: 'none', fontSize: '0.96rem', minHeight: '48px' }}
                 />
               </div>
-              <button type="button" className="btn-secondary" onClick={handleUseMyLocation} disabled={isLocating || isSearchingDoctors} style={{ height: '54px', padding: '0 1.1rem', fontSize: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', whiteSpace: 'nowrap' }}>
-                <LocateFixed size={16} /> {isLocating ? 'Locating...' : 'Use My Location'}
-              </button>
-              <button type="button" className="btn-primary" onClick={() => handleSearchDoctors(city)} disabled={!city || isSearchingDoctors} style={{ height: '54px', padding: '0 2rem', fontSize: '1rem' }}>
-                {isSearchingDoctors ? 'Fetching Hospital Data...' : 'Search Hospitals'}
-              </button>
+              <div className="consult-search-actions">
+                <button type="button" className="btn-secondary" onClick={handleUseMyLocation} disabled={isLocating || isSearchingDoctors} style={{ minHeight: '48px', padding: '0 1rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.45rem', whiteSpace: 'nowrap' }}>
+                  <LocateFixed size={16} /> {isLocating ? 'Locating...' : 'My Location'}
+                </button>
+                <button type="button" className="btn-primary" onClick={() => handleSearchDoctors(city)} disabled={!city || isSearchingDoctors} style={{ minHeight: '48px', padding: '0 1.5rem', fontSize: '0.95rem' }}>
+                  {isSearchingDoctors ? 'Fetching...' : 'Search Hospitals'}
+                </button>
+              </div>
             </div>
 
             {locationLabel && !isSearchingDoctors && (
@@ -973,132 +1027,412 @@ Return ONLY valid JSON (no markdown, no backticks, no extra text) as an array ma
       </main>
 
       {historyOpen && (
-        <div className="consult-overlay" onClick={() => setHistoryOpen(false)}>
-          <div className="consult-history-sheet glass-panel animate-fade-in" onClick={(e) => e.stopPropagation()}>
-            <div className="consult-sheet-header">
-              <div>
-                <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '1.5px' }}>Patient record</p>
-                <h3 style={{ margin: '0.25rem 0 0 0', fontSize: '1.35rem', fontWeight: '800' }}>My Consult History</h3>
+        <div className="consult-overlay" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }} onClick={() => setHistoryOpen(false)}>
+          <div className="consult-history-sheet glass-panel animate-fade-in" style={{ width: 'min(540px, 94vw)', maxHeight: '90vh', display: 'flex', flexDirection: 'column', padding: 0, overflow: 'hidden', borderRadius: '22px', border: '1px solid var(--surface-border)', boxShadow: '0 30px 80px rgba(0, 0, 0, 0.6)' }} onClick={(e) => e.stopPropagation()}>
+            <div className="mobile-drawer-handle" aria-hidden="true" />
+
+            {/* Modal Header */}
+            <div className="consult-history-header" style={{ padding: '1.25rem 1.4rem', borderBottom: '1px solid var(--surface-border)', background: 'linear-gradient(180deg, rgba(0, 210, 255, 0.05) 0%, transparent 100%)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                <div style={{ width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(0, 210, 255, 0.12)', border: '1px solid rgba(0, 210, 255, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Calendar size={20} color="var(--primary)" />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: '800', letterSpacing: '-0.3px' }}>My Consult History</h3>
+                  <p style={{ margin: '0.15rem 0 0 0', color: 'var(--text-muted)', fontSize: '0.78rem' }}>
+                    Appointments, digital prescriptions, and receipts
+                  </p>
+                </div>
               </div>
-              <button className="auth-icon-button" onClick={() => setHistoryOpen(false)} aria-label="Close history">
-                <X size={18} />
+              <button
+                className="auth-icon-button"
+                onClick={() => setHistoryOpen(false)}
+                aria-label="Close history"
+                style={{ width: '34px', height: '34px', borderRadius: '50%', background: 'rgba(255, 255, 255, 0.05)', border: '1px solid var(--surface-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-secondary)' }}
+              >
+                <X size={16} />
               </button>
             </div>
 
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '0.75rem', lineHeight: 1.6 }}>
-              All booked consultations are saved with the chosen doctor, date, time, and visit type.
-            </p>
+            {/* Quick Stats Bar */}
+            <div className="consult-stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '0.5rem', padding: '0.85rem 1.4rem', background: 'rgba(255, 255, 255, 0.02)', borderBottom: '1px solid var(--surface-border)' }}>
+              <div style={{ padding: '0.5rem 0.65rem', borderRadius: '10px', background: 'rgba(0, 210, 255, 0.05)', border: '1px solid rgba(0, 210, 255, 0.15)', textAlign: 'center' }}>
+                <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px', fontWeight: '600', display: 'block' }}>Total</span>
+                <p style={{ margin: '0.15rem 0 0 0', fontSize: '1.1rem', fontWeight: '800', color: 'var(--primary)' }}>{consultHistory.length}</p>
+              </div>
+              <div style={{ padding: '0.5rem 0.65rem', borderRadius: '10px', background: 'rgba(0, 176, 155, 0.05)', border: '1px solid rgba(0, 176, 155, 0.2)', textAlign: 'center' }}>
+                <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px', fontWeight: '600', display: 'block' }}>Online</span>
+                <p style={{ margin: '0.15rem 0 0 0', fontSize: '1.1rem', fontWeight: '800', color: '#00b09b' }}>{historyOnlineCount}</p>
+              </div>
+              <div style={{ padding: '0.5rem 0.65rem', borderRadius: '10px', background: 'rgba(168, 85, 247, 0.05)', border: '1px solid rgba(168, 85, 247, 0.2)', textAlign: 'center' }}>
+                <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px', fontWeight: '600', display: 'block' }}>Clinic</span>
+                <p style={{ margin: '0.15rem 0 0 0', fontSize: '1.1rem', fontWeight: '800', color: '#a855f7' }}>{historyInClinicCount}</p>
+              </div>
+              <div style={{ padding: '0.5rem 0.65rem', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.05)', border: '1px solid rgba(245, 158, 11, 0.2)', textAlign: 'center' }}>
+                <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.4px', fontWeight: '600', display: 'block' }}>Rx</span>
+                <p style={{ margin: '0.15rem 0 0 0', fontSize: '1.1rem', fontWeight: '800', color: '#f59e0b' }}>{historyRxCount}</p>
+              </div>
+            </div>
 
-            <div style={{ display: 'grid', gap: '0.9rem', marginTop: '1.25rem' }}>
-              {consultHistory.length === 0 ? (
-                <div style={{ padding: '1.5rem', borderRadius: 'var(--radius-md)', border: '1px dashed var(--surface-border)', color: 'var(--text-secondary)', textAlign: 'center' }}>
-                  No consultation history yet. Book a doctor to see it here.
+            {/* Filter and Search Bar */}
+            <div style={{ padding: '0.85rem 1.4rem', display: 'flex', flexDirection: 'column', gap: '0.65rem', borderBottom: '1px solid var(--surface-border)' }}>
+              <div style={{ position: 'relative' }}>
+                <Search size={15} color="var(--text-muted)" style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)' }} />
+                <input
+                  type="text"
+                  placeholder="Search doctor, hospital, specialty..."
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '0.55rem 0.85rem 0.55rem 2.2rem',
+                    background: 'rgba(255, 255, 255, 0.04)',
+                    border: '1px solid var(--surface-border)',
+                    borderRadius: 'var(--radius-sm)',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.82rem',
+                    outline: 'none'
+                  }}
+                />
+              </div>
+
+              {/* Filter Pills */}
+              <div className="consult-filter-pills" style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => setHistoryFilter('all')}
+                  style={{
+                    padding: '0.3rem 0.75rem',
+                    borderRadius: 'var(--radius-full)',
+                    fontSize: '0.75rem',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                    border: 'none',
+                    background: historyFilter === 'all' ? 'var(--primary)' : 'rgba(255, 255, 255, 0.06)',
+                    color: historyFilter === 'all' ? '#000' : 'var(--text-secondary)',
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  All ({consultHistory.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHistoryFilter('online')}
+                  style={{
+                    padding: '0.3rem 0.75rem',
+                    borderRadius: 'var(--radius-full)',
+                    fontSize: '0.75rem',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                    border: 'none',
+                    background: historyFilter === 'online' ? '#00b09b' : 'rgba(255, 255, 255, 0.06)',
+                    color: historyFilter === 'online' ? '#fff' : 'var(--text-secondary)',
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  Online ({historyOnlineCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHistoryFilter('nearby')}
+                  style={{
+                    padding: '0.3rem 0.75rem',
+                    borderRadius: 'var(--radius-full)',
+                    fontSize: '0.75rem',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                    border: 'none',
+                    background: historyFilter === 'nearby' ? '#a855f7' : 'rgba(255, 255, 255, 0.06)',
+                    color: historyFilter === 'nearby' ? '#fff' : 'var(--text-secondary)',
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  Clinic ({historyInClinicCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHistoryFilter('prescription')}
+                  style={{
+                    padding: '0.3rem 0.75rem',
+                    borderRadius: 'var(--radius-full)',
+                    fontSize: '0.75rem',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                    border: 'none',
+                    background: historyFilter === 'prescription' ? '#f59e0b' : 'rgba(255, 255, 255, 0.06)',
+                    color: historyFilter === 'prescription' ? '#000' : 'var(--text-secondary)',
+                    transition: 'all 0.2s'
+                  }}
+                >
+                  Rx ({historyRxCount})
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Records List */}
+            <div className="consult-history-list" style={{ flex: 1, overflowY: 'auto', padding: '1rem 1.4rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              {filteredConsultHistory.length === 0 ? (
+                <div style={{ padding: '3.5rem 1.5rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(0, 210, 255, 0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1rem' }}>
+                    <Calendar size={32} color="var(--primary)" style={{ opacity: 0.7 }} />
+                  </div>
+                  <h4 style={{ margin: '0 0 0.35rem 0', fontSize: '1.1rem', fontWeight: '700' }}>No Consultations Found</h4>
+                  <p style={{ margin: '0 0 1.5rem 0', color: 'var(--text-muted)', fontSize: '0.85rem', maxWidth: '380px' }}>
+                    {historySearch || historyFilter !== 'all'
+                      ? 'No consultations match your selected filter or search keyword. Try clearing filters.'
+                      : 'You have not booked any consultations yet. Find top-rated specialists and schedule your appointment today.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => { setHistoryOpen(false); setActiveTab('nearby'); }}
+                    className="btn-primary"
+                    style={{ padding: '0.65rem 1.5rem', fontSize: '0.88rem', display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
+                  >
+                    <User size={16} /> Browse Verified Specialists
+                  </button>
                 </div>
               ) : (
-                consultHistory.map((entry) => (
-                  <div key={entry.id} style={{ padding: '1rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--surface-border)', background: 'rgba(255,255,255,0.03)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'flex-start' }}>
-                      <div>
-                        <h4 style={{ margin: '0 0 0.35rem 0', fontSize: '1rem' }}>{entry.doctorName}</h4>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.85rem' }}>{entry.specialization} • {entry.hospital}</p>
-                      </div>
-                      <span style={{ fontSize: '0.75rem', background: 'rgba(46,204,113,0.1)', color: 'var(--success)', padding: '0.2rem 0.5rem', borderRadius: '9999px' }}>{entry.status}</span>
-                    </div>
+                filteredConsultHistory.map((entry) => {
+                  const docInitials = (entry.doctorName || 'Dr')
+                    .replace(/^Dr\.?\s*/i, '')
+                    .split(' ')
+                    .map((w) => w[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase();
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.75rem', marginTop: '1rem' }}>
-                      <div>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.75rem' }}>Date</p>
-                        <p style={{ margin: '0.2rem 0 0 0', fontWeight: '600' }}>{entry.date}</p>
+                  const isOnline = entry.consultationMode === 'Online';
+
+                  return (
+                    <div
+                      key={entry.id}
+                      className="consult-history-card"
+                      style={{
+                        padding: '1.25rem',
+                        borderRadius: '16px',
+                        border: '1px solid var(--surface-border)',
+                        background: 'linear-gradient(145deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '1rem',
+                        transition: 'all 0.2s',
+                        boxShadow: '0 4px 15px rgba(0, 0, 0, 0.15)'
+                      }}
+                    >
+                      {/* Doctor Info Header */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem' }}>
+                          <div
+                            style={{
+                              width: '46px',
+                              height: '46px',
+                              borderRadius: '14px',
+                              background: 'linear-gradient(135deg, rgba(0, 210, 255, 0.2) 0%, rgba(37, 99, 235, 0.2) 100%)',
+                              border: '1px solid rgba(0, 210, 255, 0.35)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontWeight: '800',
+                              fontSize: '1rem',
+                              color: 'var(--primary)'
+                            }}
+                          >
+                            {docInitials}
+                          </div>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                              <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: '700' }}>{entry.doctorName}</h4>
+                              <BadgeCheck size={16} color="var(--primary)" />
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: '0.75rem', fontWeight: '600', color: 'var(--primary)', background: 'rgba(0, 210, 255, 0.08)', padding: '0.15rem 0.5rem', borderRadius: '4px' }}>
+                                {entry.specialization || 'Consultant'}
+                              </span>
+                              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>• {entry.hospital}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Status & Mode Badges */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              fontSize: '0.75rem',
+                              fontWeight: '700',
+                              padding: '0.25rem 0.65rem',
+                              borderRadius: '9999px',
+                              background: isOnline ? 'rgba(0, 176, 155, 0.12)' : 'rgba(168, 85, 247, 0.12)',
+                              color: isOnline ? '#00b09b' : '#c084fc',
+                              border: isOnline ? '1px solid rgba(0, 176, 155, 0.25)' : '1px solid rgba(168, 85, 247, 0.25)'
+                            }}
+                          >
+                            {isOnline ? <Video size={13} /> : <Building2 size={13} />}
+                            {isOnline ? 'Online Video Call' : 'In-Clinic Visit'}
+                          </span>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              fontSize: '0.75rem',
+                              fontWeight: '700',
+                              padding: '0.25rem 0.65rem',
+                              borderRadius: '9999px',
+                              background: 'rgba(46, 204, 113, 0.12)',
+                              color: 'var(--success)',
+                              border: '1px solid rgba(46, 204, 113, 0.25)'
+                            }}
+                          >
+                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--success)' }}></span>
+                            {entry.status || 'Confirmed'}
+                          </span>
+                        </div>
                       </div>
-                      <div>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.75rem' }}>Time</p>
-                        <p style={{ margin: '0.2rem 0 0 0', fontWeight: '600' }}>{entry.time}</p>
+
+                      {/* Info Tiles Grid */}
+                      <div
+                        className="consult-history-info-grid"
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                          gap: '0.65rem',
+                          padding: '0.75rem 0.9rem',
+                          borderRadius: '12px',
+                          background: 'rgba(255, 255, 255, 0.02)',
+                          border: '1px solid var(--surface-border)'
+                        }}
+                      >
+                        <div>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Date & Slot</span>
+                          <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.82rem', fontWeight: '600', color: 'var(--text-primary)' }}>
+                            {entry.date} • {entry.time}
+                          </p>
+                        </div>
+                        <div>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Location</span>
+                          <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.82rem', fontWeight: '600', color: 'var(--text-primary)' }}>
+                            {entry.city || 'N/A'}
+                          </p>
+                        </div>
+                        <div>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Billing</span>
+                          <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.82rem', fontWeight: '600', color: 'var(--success)' }}>
+                            {entry.amount || consultationFee} • {entry.paymentMethod?.toUpperCase() || 'UPI'}
+                          </p>
+                        </div>
+                        <div>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Receipt ID</span>
+                          <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.82rem', fontWeight: '600', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
+                            #{entry.receiptNumber || entry.id?.slice(0, 8)}
+                          </p>
+                        </div>
                       </div>
-                      <div>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.75rem' }}>Mode</p>
-                        <p style={{ margin: '0.2rem 0 0 0', fontWeight: '600' }}>{entry.consultationMode}</p>
-                      </div>
-                      <div>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.75rem' }}>City</p>
-                        <p style={{ margin: '0.2rem 0 0 0', fontWeight: '600' }}>{entry.city}</p>
-                      </div>
-                      <div>
-                        <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.75rem' }}>Payment</p>
-                        <p style={{ margin: '0.2rem 0 0 0', fontWeight: '600' }}>{entry.paymentMethod || 'UPI'} • {entry.paymentStatus || 'Paid'}</p>
+
+                      {/* Action Buttons */}
+                      <div className="consult-history-actions" style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        {entry.prescription && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHistoryOpen(false);
+                              setViewingReceipt(null);
+                              setViewingPrescription(entry.prescription);
+                            }}
+                            style={{
+                              flex: '1 1 200px',
+                              padding: '0.65rem 1rem',
+                              background: 'linear-gradient(135deg, var(--primary) 0%, #2980b9 100%)',
+                              border: 'none',
+                              color: '#fff',
+                              borderRadius: 'var(--radius-sm)',
+                              fontSize: '0.82rem',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '0.45rem',
+                              boxShadow: '0 4px 12px rgba(0, 210, 255, 0.2)',
+                              transition: 'all 0.2s'
+                            }}
+                          >
+                            <Stethoscope size={15} /> View Doctor's Prescription
+                          </button>
+                        )}
+
+                        {(entry.receiptNumber || entry.paymentReference) && (
+                          <button
+                            type="button"
+                            onClick={() => setViewingReceipt(entry)}
+                            style={{
+                              flex: '1 1 140px',
+                              padding: '0.65rem 1rem',
+                              background: 'rgba(0, 210, 255, 0.08)',
+                              border: '1px solid rgba(0, 210, 255, 0.25)',
+                              color: 'var(--primary)',
+                              borderRadius: 'var(--radius-sm)',
+                              fontSize: '0.82rem',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '0.45rem',
+                              transition: 'all 0.2s'
+                            }}
+                          >
+                            <FileText size={15} /> View Receipt
+                          </button>
+                        )}
+
+                        {entry.meetingLink && isOnline && (
+                          <a
+                            href={entry.meetingLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              flex: '1 1 180px',
+                              padding: '0.65rem 1rem',
+                              background: 'linear-gradient(135deg, #00b09b 0%, #00d2ff 100%)',
+                              color: '#fff',
+                              borderRadius: 'var(--radius-sm)',
+                              fontSize: '0.82rem',
+                              fontWeight: '700',
+                              textDecoration: 'none',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '0.45rem',
+                              boxShadow: '0 4px 12px rgba(0, 176, 155, 0.25)',
+                              boxSizing: 'border-box'
+                            }}
+                          >
+                            <Video size={15} /> Join Live Video Call
+                          </a>
+                        )}
                       </div>
                     </div>
-
-                    {entry.prescription && (
-                      <button
-                        onClick={() => { setHistoryOpen(false); setViewingReceipt(null); setViewingPrescription(entry.prescription); }}
-                        style={{
-                          width: '100%',
-                          marginTop: '1rem',
-                          padding: '0.6rem',
-                          background: 'linear-gradient(135deg, var(--primary) 0%, #2980b9 100%)',
-                          border: 'none',
-                          color: '#fff',
-                          borderRadius: 'var(--radius-sm)',
-                          fontSize: '0.82rem',
-                          fontWeight: '700',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '0.4rem',
-                          boxShadow: '0 4px 10px rgba(0, 210, 255, 0.15)',
-                          transition: 'all 0.2s'
-                        }}
-                      >
-                        <HeartPulse size={14} /> View Doctors Prescription
-                      </button>
-                    )}
-                    {(entry.receiptNumber || entry.paymentReference) && (
-                      <button
-                        type="button"
-                        onClick={() => setViewingReceipt(entry)}
-                        style={{
-                          width: '100%',
-                          marginTop: entry.prescription ? '0.5rem' : '1rem',
-                          padding: '0.6rem',
-                          background: 'rgba(0, 210, 255, 0.08)',
-                          border: '1px solid rgba(0, 210, 255, 0.2)',
-                          color: 'var(--primary)',
-                          borderRadius: 'var(--radius-sm)',
-                          fontSize: '0.82rem',
-                          fontWeight: '700',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '0.4rem'
-                        }}
-                      >
-                        <FileText size={14} /> View Fee Receipt
-                      </button>
-                    )}
-                    {entry.meetingLink && entry.consultationMode === 'Online' && (
-                      <a
-                        href={entry.meetingLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{
-                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem',
-                          width: '100%', marginTop: entry.prescription ? '0.5rem' : '1rem',
-                          padding: '0.6rem', textDecoration: 'none',
-                          background: 'linear-gradient(135deg, #00b09b 0%, #00d2ff 100%)',
-                          color: '#fff', borderRadius: 'var(--radius-sm)',
-                          fontSize: '0.82rem', fontWeight: '700',
-                          boxShadow: '0 4px 10px rgba(0, 210, 255, 0.2)',
-                          boxSizing: 'border-box'
-                        }}
-                      >
-                        <Video size={14} /> Join Online Meeting
-                      </a>
-                    )}
-                  </div>
-                ))
+                  );
+                })
               )}
+            </div>
+
+            {/* Modal Footer */}
+            <div style={{ padding: '0.85rem 1.4rem', borderTop: '1px solid var(--surface-border)', background: 'rgba(0, 0, 0, 0.2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                Showing {filteredConsultHistory.length} of {consultHistory.length} consultation record(s)
+              </span>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                className="btn-secondary"
+                style={{ padding: '0.45rem 1.25rem', fontSize: '0.82rem' }}
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>
@@ -1150,10 +1484,10 @@ Return ONLY valid JSON (no markdown, no backticks, no extra text) as an array ma
                   <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '1px' }}>Checkout summary</p>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', marginTop: '0.65rem', alignItems: 'center' }}>
                     <div>
-                      <p style={{ margin: 0, fontWeight: '700' }}>Consultation fee</p>
-                      <p style={{ margin: '0.15rem 0 0 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Secure Razorpay-style payment modal</p>
+                      <p style={{ margin: 0, fontWeight: '700' }}>Advance Online Booking Amount</p>
+                      <p style={{ margin: '0.15rem 0 0 0', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Instant slot confirmation &amp; digital appointment slip</p>
                     </div>
-                    <p style={{ margin: 0, fontSize: '1.15rem', fontWeight: '800', color: 'var(--primary)' }}>{consultationFee}</p>
+                    <p style={{ margin: 0, fontSize: '1.25rem', fontWeight: '800', color: 'var(--primary)' }}>{consultationFee}</p>
                   </div>
                 </div>
 
@@ -1257,10 +1591,10 @@ Return ONLY valid JSON (no markdown, no backticks, no extra text) as an array ma
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginTop: '1rem', padding: '0.85rem 1rem', borderRadius: 'var(--radius-md)', background: 'rgba(0,0,0,0.12)' }}>
                     <div>
-                      <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.75rem' }}>Amount due</p>
-                      <p style={{ margin: '0.15rem 0 0 0', fontWeight: '800', fontSize: '1.2rem' }}>{consultationFee}</p>
+                      <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.75rem' }}>Advance Online Booking Amount</p>
+                      <p style={{ margin: '0.15rem 0 0 0', fontWeight: '800', fontSize: '1.25rem', color: 'var(--primary)' }}>{consultationFee}</p>
                     </div>
-                    <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.8rem', maxWidth: '180px', textAlign: 'right' }}>Your consultation will be confirmed immediately after payment approval.</p>
+                    <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.8rem', maxWidth: '180px', textAlign: 'right' }}>Your consultation slot will be confirmed immediately after payment approval.</p>
                   </div>
 
                   <button className="btn-primary" onClick={handleConfirmPayment} style={{ width: '100%', marginTop: '1rem' }}>

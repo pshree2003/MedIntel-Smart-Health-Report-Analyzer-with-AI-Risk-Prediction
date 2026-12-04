@@ -29,3 +29,24 @@ export const requestGemini = async (path, payload) => {
     throw error;
   }
 };
+
+/**
+ * Rule-based fallback: extracts lab values from PDF without using AI.
+ * Calls /api/fallback/extract on the same backend.
+ */
+export const requestFallbackExtract = async (fileData, mimeType) => {
+  try {
+    const response = await fetch(`${apiBaseUrl}/api/fallback/extract`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file: { data: fileData, mimeType } })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) {
+      throw new Error(result.message || 'Fallback extractor failed.');
+    }
+    return result.text;
+  } catch (error) {
+    throw new Error('Fallback extraction also failed: ' + (error.message || 'Unknown error'));
+  }
+};

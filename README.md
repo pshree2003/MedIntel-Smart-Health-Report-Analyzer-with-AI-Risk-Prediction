@@ -144,6 +144,12 @@ A dual-layer routing system matches identified health risks with appropriate med
     npm run dev:full
     ```
 
+    To open the same local app on your phone while both devices use the same Wi-Fi network:
+    ```bash
+    npm run dev:lan
+    ```
+    Open the `Network` URL printed by Vite on your phone. Keep the laptop terminal and backend running.
+
 The frontend sends chat, report, manual-analysis, and specialist-discovery requests to the AI backend. The backend calls Gemini with `GEMINI_API_KEY`; the key is never sent in a response or included in the Vite bundle. The existing credentials service remains available separately with `npm run credentials-server` on port `3001`.
 
 ### Deployment

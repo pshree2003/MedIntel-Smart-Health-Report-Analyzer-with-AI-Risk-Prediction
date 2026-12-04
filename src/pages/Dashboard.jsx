@@ -3,14 +3,15 @@ import {
   ArrowLeft, MessageSquare, Activity, Droplet, Heart, HeartPulse, 
   ShieldAlert, Cpu, User, TrendingUp, TrendingDown, Leaf, Pill, Clock, 
   LayoutDashboard, FileText, Settings, Bell, Search, Activity as ActivityIcon, 
-  MapPin, Star, Calendar, Phone, Sun, Moon, UploadCloud, CheckCircle, X, ShieldCheck 
+  MapPin, Star, Calendar, Phone, Sun, Moon, UploadCloud, CheckCircle, X, ShieldCheck, Menu, ChevronDown, MoreHorizontal, Download,
+  AlertTriangle, CheckCircle2, ArrowDown, ArrowUp, Filter
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import html2pdf from 'html2pdf.js';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import LanguageSelector from '../components/LanguageSelector';
-import { requestGemini } from '../utils/geminiApi';
+import { requestGemini, requestFallbackExtract } from '../utils/geminiApi';
 
 const ANALYSIS_PROFILES = {
   laboratory: {
@@ -71,7 +72,7 @@ If the document is a 2D/3D medical image or imaging report, describe the modalit
 If the document is a pregnancy or ultrasound report, extract gestational details, measurements, fetal/placental findings, and any risk flags.
 If the document is a genetics or cardiology report, interpret variants, biomarkers, ECG/echo findings, and personalized cardiovascular or genetic risk.
 
-First, check if the provided document is a genuine medical report, prescription, or report image. If it is not medical, set "isGenuineReport" to false and explain why in "fakeReportWarning".
+Always extract all possible health indicators, numbers, ranges, medications, and findings. If any medical terms, numbers, or lab markers are visible, set "isGenuineReport": true and "fakeReportWarning": "". Only set "isGenuineReport": false if the file is completely non-medical (such as a random landscape photo or vehicle).
 
 Return ONLY valid JSON (no markdown, no backticks, no extra text) matching this EXACT structure:
 {
@@ -204,13 +205,17 @@ const Dashboard = () => {
   // Upload zones
   const [isHovering, setIsHovering] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadStage, setUploadStage] = useState(''); // progress label
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
   const [chatOpen, setChatOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
   const [chatInput, setChatInput] = useState('');
   const [isChatLoading, setIsChatLoading] = useState(false);
+  const [metricFilter, setMetricFilter] = useState('all');
+  const [metricSearch, setMetricSearch] = useState('');
 
   // Precautions check state
   const [checkedPrecautions, setCheckedPrecautions] = useState(() => {
@@ -311,9 +316,53 @@ Be conversational, very empathetic, and highly professional. Limit responses to 
   };
 
   const getStatusClass = (status) => {
-    if (status?.toLowerCase() === 'high' || status?.toLowerCase() === 'slightly high') return 'danger';
+    if (status?.toLowerCase() === 'high' || status?.toLowerCase() === 'slightly high' || status?.toLowerCase() === 'elevated' || status?.toLowerCase() === 'critical') return 'danger';
     if (status?.toLowerCase() === 'low') return 'warning';
     return 'success';
+  };
+
+  const parseRangeInfo = (normalStr, valueStr, statusStr) => {
+    const statusLower = (statusStr || '').toLowerCase();
+    const isHigh = statusLower.includes('high') || statusLower.includes('elevated') || statusLower.includes('critical');
+    const isLow = statusLower.includes('low');
+    const isAbnormal = isHigh || isLow || statusLower.includes('abnormal');
+
+    if (!normalStr) {
+      return { hasRange: false, isHigh, isLow, isAbnormal };
+    }
+
+    const cleaned = String(normalStr).replace(/,/g, '');
+    const match = cleaned.match(/(\d+(?:\.\d+)?)\s*[-–to]\s*(\d+(?:\.\d+)?)/i);
+    const valNum = parseFloat(String(valueStr).replace(/,/g, ''));
+
+    if (match && !isNaN(valNum)) {
+      const low = parseFloat(match[1]);
+      const high = parseFloat(match[2]);
+      if (high > low) {
+        let pct;
+        if (valNum <= low) {
+          pct = Math.max(5, (valNum / (low || 1)) * 30);
+        } else if (valNum >= high) {
+          const excess = valNum - high;
+          const extraSpan = (high * 0.5) || 10;
+          pct = Math.min(95, 70 + (excess / extraSpan) * 25);
+        } else {
+          pct = 30 + ((valNum - low) / (high - low)) * 40;
+        }
+        return {
+          hasRange: true,
+          low,
+          high,
+          valNum,
+          pct: Math.round(pct),
+          isHigh,
+          isLow,
+          isAbnormal
+        };
+      }
+    }
+
+    return { hasRange: false, isHigh, isLow, isAbnormal };
   };
   
   const getIcon = (name) => {
@@ -404,29 +453,63 @@ Be conversational, very empathetic, and highly professional. Limit responses to 
   const processFiles = async (files) => {
     setErrorMsg('');
     setSuccessMsg('');
-
     setUploading(true);
+    setUploadStage('📂 Reading file...');
 
     try {
       const profile = ANALYSIS_PROFILES[analysisMode] || ANALYSIS_PROFILES.laboratory;
       const PROMPT = buildAnalysisPrompt({ profile, patientName: currentUser?.name || 'Patient' });
 
       const fileToBase64 = (file) => new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = error => reject(error);
+        // For images: compress/resize before sending to reduce payload & speed up analysis
+        if (file.type.startsWith('image/')) {
+          const img = new Image();
+          const url = URL.createObjectURL(file);
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            const MAX_DIM = 1600; // cap longest side to 1600px
+            let { width, height } = img;
+            if (width > MAX_DIM || height > MAX_DIM) {
+              if (width >= height) { height = Math.round(height * MAX_DIM / width); width = MAX_DIM; }
+              else { width = Math.round(width * MAX_DIM / height); height = MAX_DIM; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width; canvas.height = height;
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', 0.82)); // 82% quality JPEG
+          };
+          img.onerror = reject;
+          img.src = url;
+        } else {
+          // PDF or other: send as-is
+          const reader = new FileReader();
+          reader.readAsDataURL(file);
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+        }
       });
 
       const analyzeFile = async (file) => {
+        setUploadStage('🗜️ Compressing & preparing...');
         const base64Data = await fileToBase64(file);
         const base64Only = base64Data.split(',')[1];
-        const mimeType = file.type || 'application/pdf';
+        // If image was compressed to jpeg, use image/jpeg mime
+        const mimeType = file.type.startsWith('image/') ? 'image/jpeg' : (file.type || 'application/pdf');
 
-        let responseText = await requestGemini('/api/ai/analyze-report', {
-          prompt: PROMPT,
-          file: { data: base64Only, mimeType }
-        });
+        let responseText;
+        try {
+          setUploadStage('🤖 AI is reading your report...');
+          responseText = await requestGemini('/api/ai/analyze-report', {
+            prompt: PROMPT,
+            file: { data: base64Only, mimeType }
+          });
+        } catch (aiErr) {
+          console.warn('AI extraction failed, switching to rule-based fallback:', aiErr.message);
+          setUploadStage('⚙️ AI unavailable – using rule-based extraction...');
+          responseText = await requestFallbackExtract(base64Only, mimeType);
+        }
+
+        setUploadStage('✅ Parsing results...');
         responseText = responseText.replace(/^```(?:json)?\n?/i, '').replace(/\n?```$/i, '').trim();
         const startIdx = responseText.indexOf('{');
         const endIdx = responseText.lastIndexOf('}') + 1;
@@ -445,17 +528,31 @@ Be conversational, very empathetic, and highly professional. Limit responses to 
 
       const finalReports = await Promise.all(files.map(analyzeFile));
 
-      // Validate authenticity
-      const fakeReport = finalReports.find(r => r.isGenuineReport === false);
+      // Validate authenticity - only block if completely unrelated and has zero extracted metrics or findings
+      const fakeReport = finalReports.find(
+        r => r.isGenuineReport === false &&
+        (!r.medicalValues || r.medicalValues.length === 0) &&
+        (!r.radiologyFindings || r.radiologyFindings.length === 0) &&
+        (!r.prescriptionMedications || r.prescriptionMedications.length === 0)
+      );
       if (fakeReport) {
-        setErrorMsg(fakeReport.fakeReportWarning || "Warning: This file does not appear to be an authentic medical report. Please upload a genuine lab report.");
+        setErrorMsg(fakeReport.fakeReportWarning || "Could not detect readable clinical data in this document. Please ensure the document is clear and readable.");
         setUploading(false);
+        setUploadStage('');
         return;
       }
+
+      // If report has any values or summary, mark as genuine
+      finalReports.forEach(r => {
+        if (r.isGenuineReport === undefined || (r.medicalValues && r.medicalValues.length > 0)) {
+          r.isGenuineReport = true;
+        }
+      });
 
       saveReports(finalReports);
       setActiveTab('overview');
       setSuccessMsg('Analysis complete! Your useful health insights are ready below.');
+      setUploadStage('');
       setTimeout(() => {
         setIsInputModalOpen(false);
         setUploading(false);
@@ -466,6 +563,7 @@ Be conversational, very empathetic, and highly professional. Limit responses to 
       console.error(err);
       setErrorMsg(err.message || "Failed to process the file. Please ensure your API Key is valid.");
       setUploading(false);
+      setUploadStage('');
     }
   };
 
@@ -692,47 +790,103 @@ Always return valid parseable JSON.`;
       <nav className="top-navbar" style={{ background: theme === 'dark' ? 'rgba(20, 25, 41, 0.8)' : 'rgba(255, 255, 255, 0.8)' }}>
         
         {/* Logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', cursor: 'pointer' }} onClick={() => navigate('/')}>
-          <div style={{ position: 'relative', width: '42px', height: '42px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg, var(--primary) 0%, rgba(0, 210, 255, 0.5) 100%)', borderRadius: '12px', transform: 'rotate(10deg)', opacity: 0.2 }}></div>
-            <div style={{ position: 'absolute', inset: '2px', background: 'linear-gradient(135deg, var(--primary) 0%, #2563eb 100%)', borderRadius: '10px' }}></div>
-            <HeartPulse size={22} color="#ffffff" style={{ position: 'relative', zIndex: 1 }} />
+        <div className="dashboard-nav-brand">
+          <div className="dashboard-nav-brand-left" onClick={() => { setMobileNavOpen(false); setActiveTab('overview'); window.scrollTo({ top: 0, behavior: 'smooth' }); navigate('/dashboard'); }}>
+            <div style={{ position: 'relative', width: '42px', height: '42px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(135deg, var(--primary) 0%, rgba(0, 210, 255, 0.5) 100%)', borderRadius: '12px', transform: 'rotate(10deg)', opacity: 0.2 }}></div>
+              <div style={{ position: 'absolute', inset: '2px', background: 'linear-gradient(135deg, var(--primary) 0%, #2563eb 100%)', borderRadius: '10px' }}></div>
+              <HeartPulse size={22} color="#ffffff" style={{ position: 'relative', zIndex: 1 }} />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+              <h2 style={{ fontSize: '1.3rem', margin: 0, fontWeight: '800', letterSpacing: '0.2px', color: 'var(--text-primary)', lineHeight: 1 }}>MedIntel<span style={{ color: 'var(--primary)' }}>.AI</span></h2>
+              <span style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '1.5px', color: 'var(--text-muted)', fontWeight: '600', marginTop: '4px' }}>Patient Intelligence</span>
+            </div>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-            <h2 style={{ fontSize: '1.3rem', margin: 0, fontWeight: '800', letterSpacing: '0.2px', color: 'var(--text-primary)', lineHeight: 1 }}>MedIntel<span style={{ color: 'var(--primary)' }}>.AI</span></h2>
-            <span style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: '1.5px', color: 'var(--text-muted)', fontWeight: '600', marginTop: '4px' }}>Patient Intelligence</span>
-          </div>
+          <button className="mobile-nav-toggle" onClick={() => setMobileNavOpen((isOpen) => !isOpen)} aria-expanded={mobileNavOpen} aria-controls="patient-dashboard-navigation" aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'}>
+            {mobileNavOpen ? <X size={22} /> : <Menu size={22} />}
+          </button>
         </div>
 
+        <div id="patient-dashboard-navigation" className={`dashboard-navigation-content ${mobileNavOpen ? 'is-open' : ''}`}>
         <div className="nav-links">
-          <button className={`nav-btn ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => { setActiveTab('overview'); window.scrollTo({top: 0, behavior: 'smooth'}); }} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.25rem', borderRadius: 'var(--radius-full)', background: activeTab === 'overview' ? 'rgba(0, 210, 255, 0.1)' : 'transparent', color: activeTab === 'overview' ? 'var(--primary)' : 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: activeTab === 'overview' ? '600' : '500' }}>
-            <LayoutDashboard size={18} /> {t('overview')}
+          {/* 1. Overview */}
+          <button
+            className={`nav-btn nav-item-overview ${activeTab === 'overview' ? 'active' : ''}`}
+            onClick={() => { setActiveTab('overview'); window.scrollTo({top: 0, behavior: 'smooth'}); setMobileNavOpen(false); }}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', padding: '0.55rem 1rem', borderRadius: 'var(--radius-full)', background: activeTab === 'overview' ? 'rgba(0, 210, 255, 0.12)' : 'transparent', color: activeTab === 'overview' ? 'var(--primary)' : 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: activeTab === 'overview' ? '600' : '500', fontSize: '0.88rem' }}
+          >
+            <LayoutDashboard size={17} /> {t('overview') || 'Overview'}
           </button>
-          <button className={`nav-btn ${activeTab === 'tracker' ? 'active' : ''}`} onClick={() => { setActiveTab('tracker'); document.getElementById('health-tracker')?.scrollIntoView({ behavior: 'smooth' }); }} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.25rem', borderRadius: 'var(--radius-full)', background: activeTab === 'tracker' ? 'rgba(0, 210, 255, 0.1)' : 'transparent', color: activeTab === 'tracker' ? 'var(--primary)' : 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: activeTab === 'tracker' ? '600' : '500' }}>
-            <TrendingUp size={18} /> {t('healthTracker')}
+
+          {/* 2. Health Tracker */}
+          <button
+            className={`nav-btn nav-item-tracker ${activeTab === 'tracker' ? 'active' : ''}`}
+            onClick={() => { setActiveTab('tracker'); setMobileNavOpen(false); setTimeout(() => { const el = document.getElementById('health-tracker'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('tracker-focused'); setTimeout(() => el.classList.remove('tracker-focused'), 1800); } }, 150); }}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', padding: '0.55rem 1rem', borderRadius: 'var(--radius-full)', background: activeTab === 'tracker' ? 'rgba(0, 210, 255, 0.12)' : 'transparent', color: activeTab === 'tracker' ? 'var(--primary)' : 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: activeTab === 'tracker' ? '600' : '500', fontSize: '0.88rem' }}
+          >
+            <TrendingUp size={17} /> {t('healthTracker') || 'Health Tracker'}
           </button>
-          {allReports.length > 1 && (
-            <button className={`nav-btn ${activeTab === 'comparison' ? 'active' : ''}`} onClick={() => setActiveTab('comparison')} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.25rem', borderRadius: 'var(--radius-full)', background: activeTab === 'comparison' ? 'rgba(0, 210, 255, 0.1)' : 'transparent', color: activeTab === 'comparison' ? 'var(--primary)' : 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: activeTab === 'comparison' ? '600' : '500' }}>
-              <FileText size={18} /> {t('comparison')}
-            </button>
-          )}
+
+          {/* 3. Comparison */}
+          <button
+            className={`nav-btn nav-item-comparison ${activeTab === 'comparison' ? 'active' : ''}`}
+            onClick={() => { setActiveTab('comparison'); setMobileNavOpen(false); }}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', padding: '0.55rem 1rem', borderRadius: 'var(--radius-full)', background: activeTab === 'comparison' ? 'rgba(0, 210, 255, 0.12)' : 'transparent', color: activeTab === 'comparison' ? 'var(--primary)' : 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: activeTab === 'comparison' ? '600' : '500', fontSize: '0.88rem' }}
+          >
+            <FileText size={17} /> {t('comparison') || 'Comparison'}
+          </button>
+
+          {/* 4. Analyse Another Report */}
+          <button
+            className="nav-btn nav-item-analyze"
+            onClick={() => { openAnalyzePopup(); setMobileNavOpen(false); }}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', padding: '0.55rem 0.95rem', borderRadius: 'var(--radius-full)', background: 'transparent', color: 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '500', fontSize: '0.88rem' }}
+          >
+            <UploadCloud size={17} /> {t('analyzeAnotherReport') || 'Analyse Another Report'}
+          </button>
+
+          {/* 5. language selector (drop and down) */}
+          <div className="dashboard-nav-item-language nav-item-language" style={{ display: 'flex', alignItems: 'center' }}>
+            <LanguageSelector />
+          </div>
+
+          {/* 6. Specialists */}
+          <button
+            className="nav-btn nav-item-specialists"
+            onClick={() => { setMobileNavOpen(false); navigate('/consultant', { state: { reports: allReports, selectedIndex: selectedReportIndex } }); }}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', padding: '0.55rem 0.95rem', borderRadius: 'var(--radius-full)', background: 'transparent', color: 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '500', fontSize: '0.88rem' }}
+          >
+            <User size={17} /> {t('specialists') || 'Specialists'}
+          </button>
         </div>
 
         {/* Right Actions */}
-        <div className="nav-actions dashboard-nav-actions">
-          {reportData && (
-            <button className="nav-btn" onClick={openAnalyzePopup} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1rem', borderRadius: 'var(--radius-full)', background: 'transparent', color: 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '500' }}>
-              <UploadCloud size={18} /> {t('analyzeAnotherReport')}
-            </button>
-          )}
-          <button className="nav-btn" onClick={() => navigate('/consultant', { state: { reports: allReports, selectedIndex: selectedReportIndex } })} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1rem', borderRadius: 'var(--radius-full)', background: 'transparent', color: 'var(--text-secondary)', border: 'none', cursor: 'pointer', transition: 'all 0.2s', fontWeight: '500' }}>
-            <User size={18} /> {t('specialists')}
+        <div className="nav-actions dashboard-nav-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          {/* 7. Dark theme selector (icon only) */}
+          <button
+            className="nav-btn theme-toggle-btn"
+            onClick={toggleTheme}
+            aria-label={theme === 'light' ? 'Switch to Dark Theme' : 'Switch to Light Theme'}
+            title={theme === 'light' ? 'Switch to Dark Theme' : 'Switch to Light Theme'}
+            style={{
+              width: '38px',
+              height: '38px',
+              padding: 0,
+              borderRadius: '50%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: theme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)',
+              border: '1px solid var(--surface-border)',
+              color: 'var(--text-primary)',
+              cursor: 'pointer',
+              transition: 'all 0.2s'
+            }}
+          >
+            {theme === 'light' ? <Moon size={18} color="#38bdf8" /> : <Sun size={18} color="#fbbf24" />}
           </button>
-          <LanguageSelector />
-          <div style={{ width: '1px', height: '24px', background: 'var(--surface-border)' }}></div>
-          <button onClick={toggleTheme} className="dashboard-theme-button" style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}>
-            {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
-          </button>
+
+          {/* Patient Account & Logout */}
           {currentUser && (
             <div className="dashboard-user-menu">
               <div className="dashboard-profile-pill" tabIndex="0" aria-label={`${currentUser.name || 'Patient'} profile`}>
@@ -745,6 +899,7 @@ Always return valid parseable JSON.`;
               <button className="dashboard-logout-menu" onClick={handleLogout}>{t('logout')}</button>
             </div>
           )}
+        </div>
         </div>
       </nav>
 
@@ -797,10 +952,10 @@ Always return valid parseable JSON.`;
                   <p style={{ margin: '0.35rem 0 0 0', color: 'var(--text-muted)', fontSize: '0.88rem' }}>Re-open any stored report or switch to a different one from the grid.</p>
                 </div>
                 <div style={{ display: 'flex', gap: '0.75rem' }}>
-                  <button onClick={exportPDF} className="btn-secondary" style={{ padding: '0.7rem 1rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', cursor: 'pointer', borderRadius: 'var(--radius-sm)', fontWeight: '600' }}>
-                    <FileText size={18} /> Download PDF
+                  <button onClick={exportPDF} className="download-action-button" title="Download report as PDF">
+                    <Download size={18} /> Download PDF
                   </button>
-                  <button onClick={openAnalyzePopup} className="btn-primary" style={{ padding: '0.7rem 1rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <button onClick={openAnalyzePopup} className="analyze-action-button">
                     <UploadCloud size={18} /> Analyze Another Report
                   </button>
                 </div>
@@ -888,48 +1043,274 @@ Always return valid parseable JSON.`;
                 </div>
 
                 {/* Health tracker progress */}
-                <div id="health-tracker" className="glass-panel grid-col-8" style={{ padding: '1.5rem' }}>
-                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                      <h4 style={{ margin: 0, color: 'var(--text-primary)', fontWeight: '500' }}>Health Progress Tracker</h4>
-                      <span className="badge success" style={{ fontSize: '0.75rem' }}><TrendingUp size={14} /> Tracking Trend</span>
-                   </div>
-                   <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>Evolution of your cumulative health score across your uploaded or manual entries.</p>
-                   
-                   {/* Mini Chart Mockup */}
-                   <div style={{ display: 'flex', alignItems: 'flex-end', gap: '2rem', height: '80px', borderBottom: '1px solid var(--surface-border)', paddingBottom: '0.5rem' }}>
-                      {allReports.slice(-5).map((r, i) => (
-                        <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, gap: '0.5rem' }}>
-                          <div style={{ width: '40px', height: `${r.healthScore}%`, background: i === selectedReportIndex ? 'var(--primary)' : 'rgba(255,255,255,0.05)', borderRadius: '4px 4px 0 0', cursor: 'pointer', boxShadow: i === selectedReportIndex ? '0 0 15px rgba(0,210,255,0.2)' : 'none' }} onClick={() => setSelectedReportIndex(allReports.indexOf(r))}></div>
-                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{r.reportDate?.split('-').slice(1).join('/') || `R${i+1}`}</span>
+                <div id="health-tracker" className="glass-panel grid-col-8" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                      <h4 style={{ margin: 0, color: 'var(--text-primary)', fontWeight: '600', fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <TrendingUp size={18} color="var(--primary)" /> Health Progress Tracker
+                      </h4>
+                      {(() => {
+                        const scores = allReports.map(r => Number(r.healthScore) || 0);
+                        const latest = scores[scores.length - 1] ?? 0;
+                        const prev = scores.length > 1 ? scores[scores.length - 2] : latest;
+                        const delta = latest - prev;
+                        return (
+                          <span className={`badge ${delta >= 0 ? 'success' : 'warning'}`} style={{ fontSize: '0.75rem' }}>
+                            {delta >= 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
+                            {scores.length > 1 ? (delta > 0 ? `+${delta} pts vs prev` : delta < 0 ? `${delta} pts vs prev` : 'Stable Trend') : 'Baseline Recorded'}
+                          </span>
+                        );
+                      })()}
+                    </div>
+                    <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', margin: '0 0 0.75rem 0', lineHeight: 1.45 }}>
+                      Click any report bar to inspect its score progression and switch active analysis.
+                    </p>
+                  </div>
+
+                  {/* Interactive Progress Bar Chart */}
+                  <div className="tracker-chart-container">
+                    {allReports
+                      .map((r, idx) => ({ r, idx }))
+                      .slice(-5)
+                      .map(({ r, idx }) => {
+                        const score = Math.max(0, Math.min(100, Number(r.healthScore) || 0));
+                        const isSelected = idx === selectedReportIndex;
+                        const barColor = score > 80 ? 'var(--success)' : (score > 60 ? 'var(--warning)' : 'var(--danger)');
+                        const barPx = Math.max(14, Math.round((score / 100) * 76));
+                        return (
+                          <div
+                            key={idx}
+                            className={`tracker-bar-col ${isSelected ? 'is-active' : ''}`}
+                            onClick={() => setSelectedReportIndex(idx)}
+                            title={`Report ${idx + 1} (${r.reportDate || 'Recent'}): ${score}/100`}
+                          >
+                            <span
+                              className="tracker-bar-score"
+                              style={{
+                                color: isSelected ? 'var(--primary)' : 'var(--text-secondary)',
+                                background: isSelected ? 'rgba(0, 210, 255, 0.12)' : 'transparent'
+                              }}
+                            >
+                              {score}
+                            </span>
+                            <div
+                              className="tracker-bar-pillar"
+                              style={{
+                                height: `${barPx}px`,
+                                background: isSelected
+                                  ? 'linear-gradient(180deg, var(--primary) 0%, #2563eb 100%)'
+                                  : `linear-gradient(180deg, ${barColor} 0%, rgba(255,255,255,0.08) 100%)`,
+                                opacity: isSelected ? 1 : 0.65
+                              }}
+                            />
+                            <span className="tracker-bar-date" style={{ color: isSelected ? 'var(--primary)' : 'var(--text-muted)' }}>
+                              {r.reportDate?.split('-').slice(1).join('/') || `R${idx + 1}`}
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+
+                  {/* Tracker Quick Summary */}
+                  {(() => {
+                    const scores = allReports.map(r => Number(r.healthScore) || 0);
+                    const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+                    const best = scores.length ? Math.max(...scores) : 0;
+                    return (
+                      <div className="tracker-stats-summary">
+                        <div style={{ padding: '0.55rem 0.75rem', borderRadius: 'var(--radius-sm)', background: 'rgba(255,255,255,0.025)', border: '1px solid var(--surface-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Tracked Reports</span>
+                          <strong style={{ fontSize: '0.9rem', color: 'var(--text-primary)' }}>{allReports.length}</strong>
                         </div>
-                      ))}
-                   </div>
+                        <div style={{ padding: '0.55rem 0.75rem', borderRadius: 'var(--radius-sm)', background: 'rgba(255,255,255,0.025)', border: '1px solid var(--surface-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Average Score</span>
+                          <strong style={{ fontSize: '0.9rem', color: 'var(--primary)' }}>{avg}/100</strong>
+                        </div>
+                        <div style={{ padding: '0.55rem 0.75rem', borderRadius: 'var(--radius-sm)', background: 'rgba(255,255,255,0.025)', border: '1px solid var(--surface-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Peak Score</span>
+                          <strong style={{ fontSize: '0.9rem', color: 'var(--success)' }}>{best}/100</strong>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Detected medical values */}
                 <div className="glass-panel grid-col-7" style={{ padding: '1.5rem' }}>
-                  <h3 style={{ margin: '0 0 1.5rem 0', fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <Activity size={18} color="var(--primary)" /> Detected Medical Values
-                  </h3>
-                  
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                    {reportData.medicalValues?.map((item, idx) => (
-                      <div key={idx} style={{ padding: '1rem', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: 'var(--radius-sm)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                          <div style={{ padding: '0.75rem', background: 'rgba(255,255,255,0.05)', borderRadius: '8px' }}>{getIcon(item.name)}</div>
-                          <div>
-                            <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '0.95rem' }}>{item.name}</h4>
-                            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Normal: {item.normal}</span>
-                          </div>
+                  <div className="medical-values-container">
+                    <div className="medical-values-header-bar">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                        <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: 'rgba(0,210,255,0.1)', border: '1px solid rgba(0,210,255,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Activity size={20} color="var(--primary)" />
                         </div>
-                        <div style={{ textAlign: 'right' }}>
-                          <div style={{ fontSize: '1.1rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                            {item.value} <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 'normal' }}>{item.unit}</span>
-                            <span className={`badge ${getStatusClass(item.status)}`} style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem' }}>{item.status}</span>
-                          </div>
+                        <div>
+                          <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: '800', letterSpacing: '-0.2px', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            Detected Medical Values
+                          </h3>
+                          <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                            {reportData.medicalValues?.length || 0} biomarkers identified in report
+                          </span>
                         </div>
                       </div>
-                    ))}
+
+                      {/* Filter Tabs */}
+                      {reportData.medicalValues?.length > 0 && (
+                        <div className="medical-filter-tabs">
+                          <button
+                            type="button"
+                            className={`medical-filter-btn ${metricFilter === 'all' ? 'active' : ''}`}
+                            onClick={() => setMetricFilter('all')}
+                          >
+                            All ({reportData.medicalValues.length})
+                          </button>
+                          <button
+                            type="button"
+                            className={`medical-filter-btn ${metricFilter === 'abnormal' ? 'active-abnormal' : ''}`}
+                            onClick={() => setMetricFilter('abnormal')}
+                          >
+                            <AlertTriangle size={12} />
+                            Attention ({reportData.medicalValues.filter(m => {
+                              const s = (m.status || '').toLowerCase();
+                              return s.includes('high') || s.includes('low') || s.includes('elevated') || s.includes('critical') || s.includes('abnormal');
+                            }).length})
+                          </button>
+                          <button
+                            type="button"
+                            className={`medical-filter-btn ${metricFilter === 'normal' ? 'active-normal' : ''}`}
+                            onClick={() => setMetricFilter('normal')}
+                          >
+                            <CheckCircle2 size={12} />
+                            Normal ({reportData.medicalValues.filter(m => {
+                              const s = (m.status || '').toLowerCase();
+                              return s === 'normal' || (!s.includes('high') && !s.includes('low') && !s.includes('abnormal') && !s.includes('critical') && !s.includes('elevated'));
+                            }).length})
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Quick Search when > 3 values */}
+                    {reportData.medicalValues?.length > 3 && (
+                      <div style={{ position: 'relative', width: '100%', marginBottom: '0.25rem' }}>
+                        <Search size={14} color="var(--text-muted)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
+                        <input
+                          type="text"
+                          value={metricSearch}
+                          onChange={(e) => setMetricSearch(e.target.value)}
+                          placeholder="Search biomarker, unit, or status..."
+                          style={{
+                            width: '100%',
+                            boxSizing: 'border-box',
+                            background: 'rgba(255, 255, 255, 0.03)',
+                            border: '1px solid var(--surface-border)',
+                            borderRadius: 'var(--radius-sm)',
+                            padding: '0.55rem 0.85rem 0.55rem 2.2rem',
+                            color: 'var(--text-primary)',
+                            fontSize: '0.82rem',
+                            outline: 'none'
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    {/* Medical values card list */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                      {(() => {
+                        const allVals = reportData.medicalValues || [];
+                        const filtered = allVals.filter(item => {
+                          const s = (item.status || '').toLowerCase();
+                          const isAbnormal = s.includes('high') || s.includes('low') || s.includes('elevated') || s.includes('critical') || s.includes('abnormal');
+                          if (metricFilter === 'abnormal' && !isAbnormal) return false;
+                          if (metricFilter === 'normal' && isAbnormal) return false;
+                          if (metricSearch.trim()) {
+                            const q = metricSearch.toLowerCase();
+                            return (item.name || '').toLowerCase().includes(q) ||
+                                   (item.status || '').toLowerCase().includes(q) ||
+                                   (item.unit || '').toLowerCase().includes(q);
+                          }
+                          return true;
+                        });
+
+                        if (filtered.length === 0) {
+                          return (
+                            <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                              No medical values matching the selected filter.
+                            </div>
+                          );
+                        }
+
+                        return filtered.map((item, idx) => {
+                          const rangeInfo = parseRangeInfo(item.normal, item.value, item.status);
+                          const isAbnormal = rangeInfo.isAbnormal;
+
+                          return (
+                            <div
+                              key={idx}
+                              className={`medical-value-card ${isAbnormal ? 'is-abnormal' : 'is-normal'}`}
+                            >
+                              <div className="medical-value-card-top">
+                                <div className="medical-value-info">
+                                  <div className="medical-value-icon-box">
+                                    {getIcon(item.name)}
+                                  </div>
+                                  <div className="medical-value-meta">
+                                    <h4 className="medical-value-title">{item.name}</h4>
+                                    <span className="medical-value-ref">
+                                      Reference Range: <strong style={{ color: 'var(--text-secondary)' }}>{item.normal || 'Not specified'}</strong>
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="medical-value-badge-row">
+                                  <div className="medical-value-num-group">
+                                    <span className="medical-value-num">{item.value}</span>
+                                    <span className="medical-value-unit">{item.unit}</span>
+                                  </div>
+                                  <span
+                                    className={`badge ${getStatusClass(item.status)}`}
+                                    style={{
+                                      fontSize: '0.72rem',
+                                      padding: '0.2rem 0.6rem',
+                                      fontWeight: '700',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '0.3rem',
+                                      borderRadius: '9999px'
+                                    }}
+                                  >
+                                    {rangeInfo.isHigh ? <ArrowUp size={12} /> : rangeInfo.isLow ? <ArrowDown size={12} /> : <CheckCircle2 size={12} />}
+                                    {item.status || 'Normal'}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Visual Range Indicator Bar */}
+                              {rangeInfo.hasRange && (
+                                <div className="medical-range-bar-wrapper">
+                                  <div className="medical-range-bar-track">
+                                    <div className="medical-range-zone-low" title="Low zone" />
+                                    <div className="medical-range-zone-normal" title="Normal safe zone" />
+                                    <div className="medical-range-zone-high" title="High zone" />
+                                    <div
+                                      className={`medical-range-bar-pin ${rangeInfo.isHigh ? 'is-high' : rangeInfo.isLow ? 'is-low' : 'is-normal'}`}
+                                      style={{ left: `${rangeInfo.pct}%` }}
+                                      title={`Value: ${item.value} ${item.unit} (${item.status})`}
+                                    />
+                                  </div>
+                                  <div className="medical-range-bar-labels">
+                                    <span>&lt; {rangeInfo.low}</span>
+                                    <span style={{ color: 'var(--success)', fontWeight: '600' }}>
+                                      Normal ({rangeInfo.low} - {rangeInfo.high})
+                                    </span>
+                                    <span>&gt; {rangeInfo.high}</span>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        });
+                      })()}
+                    </div>
                   </div>
                 </div>
 
@@ -1114,8 +1495,16 @@ Always return valid parseable JSON.`;
             ) : (
               /* Comparison View */
               <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-                <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>Report Comparison</h2>
-                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${allReports.length}, 1fr)`, gap: '1.5rem', overflowX: 'auto', paddingBottom: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+                  <div>
+                    <h2 style={{ fontSize: '1.5rem', margin: '0 0 0.35rem 0' }}>Report Comparison</h2>
+                    <p style={{ color: 'var(--text-muted)', margin: 0, fontSize: '0.9rem' }}>Side-by-side progression and biomarker trend comparison.</p>
+                  </div>
+                  <button onClick={openAnalyzePopup} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.25rem', fontSize: '0.9rem' }}>
+                    <UploadCloud size={18} /> Upload Another Report
+                  </button>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(allReports.length, 2)}, minmax(300px, 1fr))`, gap: '1.5rem', overflowX: 'auto', paddingBottom: '1rem' }}>
                   {allReports.map((report, idx) => (
                     <div key={idx} className="glass-panel" style={{ minWidth: '300px', padding: '1.5rem' }}>
                       <div style={{ marginBottom: '1.5rem', borderBottom: '1px solid var(--surface-border)', paddingBottom: '1rem' }}>
@@ -1146,6 +1535,16 @@ Always return valid parseable JSON.`;
                       </div>
                     </div>
                   ))}
+                  {allReports.length < 2 && (
+                    <div className="glass-panel" style={{ minWidth: '300px', padding: '2rem', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', border: '2px dashed var(--surface-border)', background: 'rgba(255,255,255,0.01)' }}>
+                      <UploadCloud size={40} color="var(--primary)" style={{ marginBottom: '1rem', opacity: 0.7 }} />
+                      <h4 style={{ margin: '0 0 0.5rem 0' }}>Compare with a Second Report</h4>
+                      <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', margin: '0 0 1.5rem 0' }}>Upload another lab test or imaging report to track biomarkers and health progression side-by-side.</p>
+                      <button onClick={openAnalyzePopup} className="btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.25rem', fontSize: '0.85rem' }}>
+                        <UploadCloud size={16} /> Upload Report
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -1219,8 +1618,19 @@ Always return valid parseable JSON.`;
 
       {/* POPUP MODAL: Upload Choice (Manual or File) */}
       {isInputModalOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '1.5rem' }}>
-          <div className="glass-panel animate-fade-in" style={{ width: '100%', maxWidth: '500px', maxHeight: '90vh', overflowY: 'auto', padding: '2rem', position: 'relative', boxShadow: '0 25px 50px rgba(0,0,0,0.5)' }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '1rem' }}>
+          <div
+            className="glass-panel animate-fade-in"
+            style={{
+              width: inputOption === 'select' ? 'min(540px, 95vw)' : 'min(840px, 95vw)',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              padding: '2rem',
+              position: 'relative',
+              boxShadow: '0 25px 50px rgba(0,0,0,0.5)',
+              transition: 'width 0.25s ease'
+            }}
+          >
             
             <button 
               onClick={() => {
@@ -1267,7 +1677,7 @@ Always return valid parseable JSON.`;
 
                 <div style={{ marginBottom: '1.25rem' }}>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '0.65rem', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: '700' }}>Select analysis type</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '0.65rem' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
                     {Object.values(ANALYSIS_PROFILES).map((profile) => {
                       const active = analysisMode === profile.id;
                       return (
@@ -1313,7 +1723,8 @@ Always return valid parseable JSON.`;
                     </div>
                     <div>
                       <h4 style={{ margin: '0 0 0.25rem 0' }}>AI is Analyzing...</h4>
-                      <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.8rem' }}>Reading documents and validating report authenticity</p>
+                      <p style={{ margin: 0, color: 'var(--primary)', fontSize: '0.85rem', fontWeight: '600' }}>{uploadStage || 'Processing your report...'}</p>
+                      <p style={{ margin: '0.3rem 0 0 0', color: 'var(--text-muted)', fontSize: '0.75rem' }}>This usually takes 5–15 seconds</p>
                     </div>
                   </div>
                 ) : (
@@ -1382,8 +1793,8 @@ Always return valid parseable JSON.`;
                   </div>
                 ) : (
                   <form onSubmit={handleManualSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                    <div style={{ display: 'flex', gap: '1rem' }}>
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                         <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Age</label>
                         <input 
                           type="number" 
@@ -1391,15 +1802,15 @@ Always return valid parseable JSON.`;
                           value={manualAge} 
                           onChange={(e) => setManualAge(e.target.value)} 
                           placeholder="e.g. 35" 
-                          style={{ padding: '0.65rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
+                          style={{ width: '100%', boxSizing: 'border-box', padding: '0.65rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
                         />
                       </div>
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                         <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Gender</label>
                         <select 
                           value={manualGender} 
                           onChange={(e) => setManualGender(e.target.value)} 
-                          style={{ padding: '0.65rem 0.75rem', background: theme === 'dark' ? '#151928' : '#fff', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none', cursor: 'pointer' }}
+                          style={{ width: '100%', boxSizing: 'border-box', padding: '0.65rem 0.75rem', background: theme === 'dark' ? '#151928' : '#fff', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none', cursor: 'pointer' }}
                         >
                           <option value="Male">Male</option>
                           <option value="Female">Female</option>
@@ -1408,34 +1819,36 @@ Always return valid parseable JSON.`;
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                      <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Patient Address</label>
-                      <input 
-                        type="text" 
-                        value={manualAddress} 
-                        onChange={(e) => setManualAddress(e.target.value)} 
-                        placeholder="City, Sector, or Zip" 
-                        style={{ padding: '0.65rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
-                      />
-                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                        <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Patient Address</label>
+                        <input
+                          type="text"
+                          value={manualAddress}
+                          onChange={(e) => setManualAddress(e.target.value)}
+                          placeholder="City, Sector, or Zip"
+                          style={{ width: '100%', boxSizing: 'border-box', padding: '0.65rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
+                        />
+                      </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                      <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Referred Doctor</label>
-                      <input 
-                        type="text" 
-                        value={manualDoctor} 
-                        onChange={(e) => setManualDoctor(e.target.value)} 
-                        placeholder="Referred Doctor name (Optional)" 
-                        style={{ padding: '0.65rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
-                      />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                        <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Referred Doctor</label>
+                        <input
+                          type="text"
+                          value={manualDoctor}
+                          onChange={(e) => setManualDoctor(e.target.value)}
+                          placeholder="Referred Doctor name (Optional)"
+                          style={{ width: '100%', boxSizing: 'border-box', padding: '0.65rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
+                        />
+                      </div>
                     </div>
 
                     <div style={{ borderTop: '1px solid var(--surface-border)', paddingTop: '1rem', marginTop: '0.5rem' }}>
                       <h4 style={{ fontSize: '0.9rem', marginBottom: '0.75rem', color: 'var(--primary)' }}>Investigation Values</h4>
                       
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Blood Sugar (mg/dL)</span>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.9rem' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                          <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Blood Sugar (mg/dL)</label>
                           <input 
                             type="number" 
                             required
@@ -1443,12 +1856,12 @@ Always return valid parseable JSON.`;
                             value={manualBloodSugar}
                             onChange={(e) => setManualBloodSugar(e.target.value)}
                             placeholder="e.g. 95 (Normal: 70-100)" 
-                            style={{ width: '180px', padding: '0.5rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none', textAlign: 'right' }}
+                            style={{ width: '100%', boxSizing: 'border-box', padding: '0.6rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
                           />
                         </div>
 
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Hemoglobin (g/dL)</span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                          <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Hemoglobin (g/dL)</label>
                           <input 
                             type="number" 
                             required
@@ -1456,25 +1869,25 @@ Always return valid parseable JSON.`;
                             value={manualHemoglobin}
                             onChange={(e) => setManualHemoglobin(e.target.value)}
                             placeholder="e.g. 14.2" 
-                            style={{ width: '180px', padding: '0.5rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none', textAlign: 'right' }}
+                            style={{ width: '100%', boxSizing: 'border-box', padding: '0.6rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
                           />
                         </div>
 
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>WBC Count (cumm)</span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                          <label style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>WBC Count (cumm)</label>
                           <input 
                             type="number" 
                             required
                             value={manualWBC}
                             onChange={(e) => setManualWBC(e.target.value)}
                             placeholder="e.g. 7500 (Normal: 4K-10K)" 
-                            style={{ width: '180px', padding: '0.5rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none', textAlign: 'right' }}
+                            style={{ width: '100%', boxSizing: 'border-box', padding: '0.6rem 0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--surface-border)', color: 'var(--text-primary)', borderRadius: 'var(--radius-sm)', outline: 'none' }}
                           />
                         </div>
                       </div>
                     </div>
 
-                    <button type="submit" className="btn-primary" style={{ width: '100%', padding: '0.8rem', marginTop: '1rem' }}>
+                    <button type="submit" className="btn-primary" style={{ width: '100%', padding: '0.85rem', marginTop: '0.75rem' }}>
                       Analyze Manual Values
                     </button>
                   </form>
