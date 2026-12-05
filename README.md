@@ -179,4 +179,4 @@ Developed and maintained by **[PShree](https://github.com/pshree2003)**.
 *Advancing the boundaries of AI-driven prophylactic medicine.*
 
 ---
-© 2024 MedIntel AI Ecosystem. Licensed under MIT.
+© 2026 MedIntel AI Ecosystem. Licensed under MIT.
